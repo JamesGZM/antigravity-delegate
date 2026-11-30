@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isRuntimeMode } from "./runtimeModes.js";
+import { renameFileAtomic } from "./store.js";
 import type {
   DelegateSettings,
   ModelOptionValues,
@@ -228,7 +229,7 @@ export class SettingsStore {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const tmp = `${this.filePath}.tmp.${process.pid}.${Date.now()}.${++this.writeSeq}`;
     fs.writeFileSync(tmp, JSON.stringify(this.settings, null, 2), { mode: 0o600 });
-    fs.renameSync(tmp, this.filePath);
+    renameFileAtomic(tmp, this.filePath);
     try {
       this.lastMtimeMs = fs.statSync(this.filePath).mtimeMs;
     } catch {

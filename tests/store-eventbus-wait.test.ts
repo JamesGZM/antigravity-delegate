@@ -79,8 +79,13 @@ describe("TaskStore, LocalEventBus, and delegate-wait", () => {
     store.onChange((t) => bus.publishTaskUpdate(t));
 
     try {
-      const stat = fs.statSync(bus.socketPath);
-      expect(stat.mode & 0o777).toBe(0o600);
+      if (process.platform === "win32") {
+        expect(bus.socketPath).toMatch(/^\\\\\.\\pipe\\/);
+        expect(fs.existsSync(bus.markerPath)).toBe(true);
+      } else {
+        const stat = fs.statSync(bus.socketPath);
+        expect(stat.mode & 0o777).toBe(0o600);
+      }
 
       store.create(makeTask({ taskId: "task_live" }));
 
@@ -262,8 +267,8 @@ describe("TaskStore, LocalEventBus, and delegate-wait", () => {
 
     try {
       expect(fs.existsSync(staleSock)).toBe(false);
-      expect(fs.existsSync(busA.socketPath)).toBe(true);
-      expect(fs.existsSync(busB.socketPath)).toBe(true);
+      expect(fs.existsSync(busA.markerPath)).toBe(true);
+      expect(fs.existsSync(busB.markerPath)).toBe(true);
 
       store.create(makeTask({ taskId: "task_win_b" }));
       const waitAutoDiscover = waitForTasks({

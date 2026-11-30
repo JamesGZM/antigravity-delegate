@@ -25,7 +25,7 @@ Your primary Antigravity agent stays in charge as the **Brain**, while bounded c
 - **No bloated context forwarding**: Child agents receive a self-contained brief rather than your full parent chat transcript.
 - **Independent cross-model quality gates**: Run `role: "review"` in a read-only `plan` sandbox after refactors or `/swarm` worker runs to catch real bugs with `file:line` severity rankings (`Critical`, `Major`, `Minor`) and a clear verdict.
 - **Native Antigravity MCP App UI**: Combines inline chat task cards with a persistent `Delegate` right side pane (`aux_pane`) and full-page workspace (`global`) that stays visible as chat tool steps collapse.
-- **Zero-polling wake-up**: Background execution notifies the parent agent immediately on completion or approval pause over a private local Unix socket—no busy-wait polling loops.
+- **Zero-polling wake-up**: Background execution notifies the parent agent immediately on completion or approval pause over a private local Unix socket (macOS/Linux) or named pipe (Windows)—no busy-wait polling loops.
 
 ## Features
 
@@ -41,7 +41,7 @@ Your primary Antigravity agent stays in charge as the **Brain**, while bounded c
 
 ### Zero-Polling Background Watcher (`delegate-wait`)
 - Every `delegate_task` / `task_followup` defaults to `mode: "async"` and returns a ready-to-run `watchCommand` (plus optional synchronous `mode: "wait"` up to `45s`).
-- State changes broadcast over `${PLUGIN_DATA}/events-<pid>.sock` (`0600`) to `bin/delegate-wait.mjs`, waking the parent agent immediately on `all_settled` or `approval_needed`.
+- State changes broadcast over `${PLUGIN_DATA}/events-<pid>.sock` (`0600` on POSIX, or a named-pipe discovery marker on Windows) to `bin/delegate-wait.mjs`, waking the parent agent immediately on `all_settled` or `approval_needed`.
 - Supports multi-task parallel waiting (`--task-id id1:2,id2:1`) with per-task `:turn` locks.
 - Outputs exceeding 16 KiB are written losslessly to disk (`fullSummaryPath`) while inline results show a bounded head+tail preview.
 
@@ -153,7 +153,7 @@ Never emits `--dangerously-bypass-approvals-and-sandbox` or `approvalPolicy: "ne
 
 - **Zero-touch authentication**: Auth state is queried strictly through `codex app-server`'s official `account/read` RPC. The plugin never reads, parses, stores, or logs `~/.codex/auth.json`, OAuth tokens, or API keys.
 - **Official protocol only**: Spawns only your locally installed official `codex` binary (`codex --version` and `codex app-server --listen stdio://`).
-- **Sanitized persistence & path safety**: Data directory (`0700`), task/settings files (`0600`), and Unix sockets (`0600`) stay private to the user; `taskId` inputs are validated against `^[a-zA-Z0-9_-]{1,128}$` to block path traversal.
+- **Sanitized persistence & path safety**: Data directory (`0700`), task/settings files (`0600`), and local IPC sockets/pipes (`0600` on POSIX, per-workspace named pipes on Windows) stay private to the user; `taskId` inputs are validated against `^[a-zA-Z0-9_-]{1,128}$` to block path traversal.
 - **Strict UI isolation**: Single-file HTML bundle with no external network requests or remote scripts; `sendMessage` and `updateModelContext` fire only on explicit user clicks.
 
 ## Project Structure

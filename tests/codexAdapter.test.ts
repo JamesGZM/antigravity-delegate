@@ -541,9 +541,20 @@ rl.on("line", (line) => {
 describe("CodexAdapter & Orchestrator integration (mock app-server)", () => {
   const tmpDirs: string[] = [];
 
-  afterEach(() => {
+  async function waitFor<T>(fn: () => T, check: (value: T) => boolean, timeoutMs = 2_000): Promise<T> {
+    const deadline = Date.now() + timeoutMs;
+    while (true) {
+      const value = fn();
+      if (check(value) || Date.now() >= deadline) {
+        return value;
+      }
+      await new Promise((r) => setTimeout(r, 15));
+    }
+  }
+
+  afterEach(async () => {
     for (const dir of tmpDirs.splice(0)) {
-      fs.rmSync(dir, { recursive: true, force: true });
+      await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   });
 
@@ -608,8 +619,10 @@ describe("CodexAdapter & Orchestrator integration (mock app-server)", () => {
         "accept",
       );
 
-      await new Promise((r) => setTimeout(r, 80));
-      const done = orchestrator.getTaskStatus(waiting.taskId);
+      const done = await waitFor(
+        () => orchestrator.getTaskStatus(waiting.taskId),
+        (t) => t.status === "completed",
+      );
       expect(done.status).toBe("completed");
       expect(done.summary).toBe("Decision was: accept");
     } finally {
@@ -659,8 +672,10 @@ describe("CodexAdapter & Orchestrator integration (mock app-server)", () => {
         timeoutMs: 5_000,
       });
       expect(waiting.status).toBe("waiting");
-      await new Promise((r) => setTimeout(r, 150));
-      const done = orchestrator.getTaskStatus(waiting.taskId);
+      const done = await waitFor(
+        () => orchestrator.getTaskStatus(waiting.taskId),
+        (t) => t.status === "completed",
+      );
       expect(done.status).toBe("completed");
       expect(done.pendingApprovals).toHaveLength(0);
       expect(done.summary).toBe("Auto resolved OK");
@@ -709,8 +724,10 @@ describe("CodexAdapter & Orchestrator integration (mock app-server)", () => {
         "accept",
         { env: ["staging"] },
       );
-      await new Promise((r) => setTimeout(r, 80));
-      const done = orchestrator.getTaskStatus(waiting.taskId);
+      const done = await waitFor(
+        () => orchestrator.getTaskStatus(waiting.taskId),
+        (t) => t.status === "completed",
+      );
       expect(done.status).toBe("completed");
       expect(done.summary).toBe("Selected env: staging");
 
@@ -760,8 +777,10 @@ describe("CodexAdapter & Orchestrator integration (mock app-server)", () => {
         timeoutMs: 5_000,
       });
       expect(waiting.status).toBe("waiting");
-      await new Promise((r) => setTimeout(r, 160));
-      const failed = orchestrator.getTaskStatus(waiting.taskId);
+      const failed = await waitFor(
+        () => orchestrator.getTaskStatus(waiting.taskId),
+        (t) => t.status === "failed",
+      );
       expect(failed.status).toBe("failed");
       expect(failed.workState).toBe("result_available");
       expect(failed.pendingApprovals).toHaveLength(0);
@@ -849,8 +868,10 @@ describe("CodexAdapter & Orchestrator integration (mock app-server)", () => {
       await orchestrator.followupTask(running.taskId, "Focus only on tests", {
         delivery: "steer",
       });
-      await new Promise((r) => setTimeout(r, 80));
-      const done = orchestrator.getTaskStatus(running.taskId);
+      const done = await waitFor(
+        () => orchestrator.getTaskStatus(running.taskId),
+        (t) => t.status === "completed",
+      );
       expect(done.status).toBe("completed");
       expect(done.summary).toBe("Steered: Focus only on tests");
 
@@ -980,8 +1001,11 @@ describe("CodexAdapter & Orchestrator integration (mock app-server)", () => {
       expect(elicit.status).toBe("waiting");
       expect(elicit.pendingApprovals[0]?.title).toContain("MCP request (github)");
       await orchestrator.respondApproval(elicit.taskId, elicit.pendingApprovals[0]!.approvalId, "accept");
-      await new Promise((r) => setTimeout(r, 60));
-      expect(orchestrator.getTaskStatus(elicit.taskId).summary).toBe("Elicitation action: accept");
+      const elicitDone = await waitFor(
+        () => orchestrator.getTaskStatus(elicit.taskId),
+        (t) => t.status === "completed",
+      );
+      expect(elicitDone.summary).toBe("Elicitation action: accept");
 
       const sessionTask = await orchestrator.delegateTask({
         task: "SESSION_ALLOWANCE_TEST",
@@ -995,8 +1019,10 @@ describe("CodexAdapter & Orchestrator integration (mock app-server)", () => {
         sessionTask.pendingApprovals[0]!.approvalId,
         "acceptForSession",
       );
-      await new Promise((r) => setTimeout(r, 80));
-      const sessionDone = orchestrator.getTaskStatus(sessionTask.taskId);
+      const sessionDone = await waitFor(
+        () => orchestrator.getTaskStatus(sessionTask.taskId),
+        (t) => t.status === "completed",
+      );
       expect(sessionDone.status).toBe("completed");
       expect(sessionDone.summary).toBe("Second approval auto: acceptForSession");
 
@@ -1009,8 +1035,10 @@ describe("CodexAdapter & Orchestrator integration (mock app-server)", () => {
         delivery: "steer",
         modelOptions: { serviceTier: "priority" },
       });
-      await new Promise((r) => setTimeout(r, 80));
-      const steered = orchestrator.getTaskStatus(steerTask.taskId);
+      const steered = await waitFor(
+        () => orchestrator.getTaskStatus(steerTask.taskId),
+        (t) => t.status === "completed",
+      );
       expect(steered.summary).toBe("Steered[priority]: Speed up");
       expect(steered.modelOptions?.serviceTier).toBe("priority");
 
@@ -1049,8 +1077,11 @@ describe("CodexAdapter & Orchestrator integration (mock app-server)", () => {
       expect(faWait.status).toBe("waiting");
       expect(faWait.pendingApprovals[0]?.approvalId).toBe("apr_fa2");
       await orchestrator.respondApproval(faWait.taskId, "apr_fa2", "accept");
-      await new Promise((r) => setTimeout(r, 60));
-      expect(orchestrator.getTaskStatus(faWait.taskId).summary).toBe("Managed net decision: accept");
+      const faDone = await waitFor(
+        () => orchestrator.getTaskStatus(faWait.taskId),
+        (t) => t.status === "completed",
+      );
+      expect(faDone.summary).toBe("Managed net decision: accept");
 
       const raceTask = await orchestrator.delegateTask({
         task: "CANCEL_RACE_COMPLETED",
@@ -1174,13 +1205,18 @@ describe("CodexAdapter & Orchestrator integration (mock app-server)", () => {
       expect(permTask.pendingApprovals[0]?.reason).toContain("read *.env");
       expect(permTask.pendingApprovals[0]?.reason).toContain("network");
       await orchestrator.respondApproval(permTask.taskId, "apr_perm_1", "accept");
-      await new Promise((r) => setTimeout(r, 60));
-      const waitingUnk = orchestrator.getTaskStatus(permTask.taskId);
+      const waitingUnk = await waitFor(
+        () => orchestrator.getTaskStatus(permTask.taskId),
+        (t) => t.status === "waiting" && t.pendingApprovals[0]?.approvalId === "apr_unknown_1",
+      );
       expect(waitingUnk.status).toBe("waiting");
       expect(waitingUnk.pendingApprovals[0]?.approvalId).toBe("apr_unknown_1");
       await orchestrator.respondApproval(permTask.taskId, "apr_unknown_1", "decline");
-      await new Promise((r) => setTimeout(r, 60));
-      expect(orchestrator.getTaskStatus(permTask.taskId).summary).toBe("Unknown error code: -32000");
+      const permDone = await waitFor(
+        () => orchestrator.getTaskStatus(permTask.taskId),
+        (t) => t.status === "completed",
+      );
+      expect(permDone.summary).toBe("Unknown error code: -32000");
 
       // Verify serverRequest/resolved did not send duplicate RPC response
       await orchestrator.delegateTask({
@@ -1333,23 +1369,27 @@ describe("CodexAdapter & Orchestrator integration (mock app-server)", () => {
       expect(planEv?.detail).toBe("Step 1: Read code\nStep 2: Verify");
 
       await orchestrator.respondApproval(t1.taskId, "apr_exec_arr", "accept");
-      await new Promise((r) => setTimeout(r, 60));
-
-      const t2 = orchestrator.getTaskStatus(t1.taskId);
+      const t2 = await waitFor(
+        () => orchestrator.getTaskStatus(t1.taskId),
+        (t) => t.pendingApprovals[0]?.approvalId === "apr_fc_cached",
+      );
       expect(t2.pendingApprovals[0]?.approvalId).toBe("apr_fc_cached");
       expect(t2.pendingApprovals[0]?.reason).toContain("Grant root: src");
       expect(t2.pendingApprovals[0]?.reason).toContain("modify: src/target.ts");
 
       await orchestrator.respondApproval(t1.taskId, "apr_fc_cached", "accept");
-      await new Promise((r) => setTimeout(r, 60));
-
-      const t3 = orchestrator.getTaskStatus(t1.taskId);
+      const t3 = await waitFor(
+        () => orchestrator.getTaskStatus(t1.taskId),
+        (t) => t.pendingApprovals[0]?.approvalId === "apr_net_host",
+      );
       expect(t3.pendingApprovals[0]?.approvalId).toBe("apr_net_host");
       expect(t3.pendingApprovals[0]?.reason).toContain("Network access requested: api.example.com");
 
       await orchestrator.respondApproval(t1.taskId, "apr_net_host", "accept");
-      await new Promise((r) => setTimeout(r, 60));
-      const done = orchestrator.getTaskStatus(t1.taskId);
+      const done = await waitFor(
+        () => orchestrator.getTaskStatus(t1.taskId),
+        (t) => t.status === "completed",
+      );
       expect(done.status).toBe("completed");
       expect(done.summary).toBe("All approval details checked");
     } finally {

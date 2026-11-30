@@ -59,6 +59,20 @@ import {
 const DEFAULT_WAIT_TIMEOUT_MS = 30_000;
 const MAX_WAIT_TIMEOUT_MS = 45_000;
 
+export function quoteWatchArg(
+  value: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  if (platform !== "win32") {
+    return JSON.stringify(value);
+  }
+  // Windows argv quoting without escaping normal path backslashes or \\.\pipe\ prefixes.
+  const escaped = value
+    .replace(/(\\*)"/g, '$1$1\\"')
+    .replace(/(\\+)$/, "$1$1");
+  return `"${escaped}"`;
+}
+
 export const RUNNING_TASK_NEXT =
   "Completion wakes the watcher. Do not poll task_status in a loop. Run the provided watchCommand in the background (or continue independent work) and let completion/approval wake you.";
 
@@ -248,11 +262,13 @@ export class Orchestrator {
 
   private buildWatchCommand(taskId: string, minTurn?: number): string | undefined {
     if (!this.waitScriptPath) return undefined;
+    const nodeBin =
+      process.platform === "win32" && !/\s/.test(process.execPath) ? process.execPath : "node";
     const sockFlag = this.eventBus?.socketPath
-      ? ` --socket ${JSON.stringify(this.eventBus.socketPath)}`
+      ? ` --socket ${quoteWatchArg(this.eventBus.socketPath)}`
       : "";
     const turnFlag = minTurn && minTurn > 0 ? ` --min-turn ${minTurn}` : "";
-    return `node ${JSON.stringify(this.waitScriptPath)} --data-dir ${JSON.stringify(this.store.dataDir)} --task-id ${JSON.stringify(taskId)}${turnFlag}${sockFlag}`;
+    return `${nodeBin} ${quoteWatchArg(this.waitScriptPath)} --data-dir ${quoteWatchArg(this.store.dataDir)} --task-id ${quoteWatchArg(taskId)}${turnFlag}${sockFlag}`;
   }
 
   private summarize(task: TaskRecord, recentLimit = 8): TaskSummaryView {

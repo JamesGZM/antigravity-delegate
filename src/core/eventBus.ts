@@ -1,7 +1,22 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import type { TaskRecord } from "./types.js";
+
+export function isWindowsPipePath(targetPath: string): boolean {
+  return /^\\\\[.?]\\pipe\\/i.test(targetPath);
+}
+
+export function buildWindowsPipePath(resolvedDir: string, socketName: string): string {
+  const dirHash = crypto
+    .createHash("sha256")
+    .update(resolvedDir.toLowerCase())
+    .digest("hex")
+    .slice(0, 16);
+  const safeName = socketName.replace(/[^a-zA-Z0-9._-]/g, "_");
+  return `\\\\.\\pipe\\antigravity-delegate-${dirHash}-${safeName}`;
+}
 
 export interface BusNotification {
   type: "task.updated";
@@ -14,6 +29,7 @@ export interface BusNotification {
 
 export class LocalEventBus {
   readonly socketPath: string;
+  readonly markerPath: string;
   private server: net.Server | null = null;
   private readonly clients = new Set<net.Socket>();
 
@@ -21,11 +37,15 @@ export class LocalEventBus {
     const resolvedDir = path.resolve(dataDir);
     fs.mkdirSync(resolvedDir, { recursive: true, mode: 0o700 });
     const socketName = options?.socketName ?? `events-${process.pid}.sock`;
-    this.socketPath = path.join(resolvedDir, socketName);
+    this.markerPath = path.join(resolvedDir, socketName);
+    this.socketPath =
+      process.platform === "win32"
+        ? buildWindowsPipePath(resolvedDir, socketName)
+        : this.markerPath;
   }
 
   private cleanupStaleSockets(): void {
-    const dir = path.dirname(this.socketPath);
+    const dir = path.dirname(this.markerPath);
     let entries: string[] = [];
     try {
       entries = fs.readdirSync(dir);
@@ -59,7 +79,8 @@ export class LocalEventBus {
   async start(): Promise<void> {
     if (this.server) return;
     this.cleanupStaleSockets();
-    if (fs.existsSync(this.socketPath)) {
+    const useNamedPipe = process.platform === "win32";
+    if (!useNamedPipe && fs.existsSync(this.socketPath)) {
       try {
         fs.unlinkSync(this.socketPath);
       } catch {
@@ -81,10 +102,18 @@ export class LocalEventBus {
       };
       const onListen = () => {
         srv.off("error", onErr);
-        try {
-          fs.chmodSync(this.socketPath, 0o600);
-        } catch {
-          // Ignore chmod error on platforms that do not support socket chmod
+        if (useNamedPipe) {
+          try {
+            fs.writeFileSync(this.markerPath, this.socketPath, { mode: 0o600 });
+          } catch {
+            // Best-effort discovery marker for Windows named pipes
+          }
+        } else {
+          try {
+            fs.chmodSync(this.socketPath, 0o600);
+          } catch {
+            // Ignore chmod error on platforms that do not support socket chmod
+          }
         }
         resolve();
       };
@@ -125,9 +154,9 @@ export class LocalEventBus {
         srv.close(() => resolve());
       });
     }
-    if (fs.existsSync(this.socketPath)) {
+    if (fs.existsSync(this.markerPath)) {
       try {
-        fs.unlinkSync(this.socketPath);
+        fs.unlinkSync(this.markerPath);
       } catch {
         // Ignore cleanup failure
       }

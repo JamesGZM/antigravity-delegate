@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import readline from "node:readline";
-import { buildCodexProcessEnv } from "./runtimeMapping.js";
+import { buildCodexProcessEnv, resolveExecutableForSpawn } from "./runtimeMapping.js";
 
 export const NO_SERVER_RESPONSE = Symbol("NO_SERVER_RESPONSE");
 
@@ -101,10 +101,13 @@ export class CodexJsonRpcClient {
     }
 
     this.closed = false;
-    this.proc = spawn(this.binary, this.args, {
+    const env = buildCodexProcessEnv();
+    const resolved = resolveExecutableForSpawn(this.binary, this.args, env);
+    this.proc = spawn(resolved.command, resolved.args, {
       cwd: this.cwd,
-      env: buildCodexProcessEnv(),
+      env,
       stdio: ["pipe", "pipe", "pipe"],
+      shell: resolved.shell,
     });
 
     this.proc.stdin.on("error", () => {
@@ -317,6 +320,30 @@ export class CodexJsonRpcClient {
   async close(): Promise<void> {
     if (!this.proc) return;
     const proc = this.proc;
+    const exitPromise =
+      proc.exitCode === null && proc.signalCode === null
+        ? new Promise<void>((resolve) => {
+            let settled = false;
+            const done = () => {
+              if (settled) return;
+              settled = true;
+              clearTimeout(killTimer);
+              clearTimeout(hardTimer);
+              proc.off("close", done);
+              resolve();
+            };
+            const killTimer = setTimeout(() => {
+              try {
+                proc.kill("SIGKILL");
+              } catch {
+                // Ignore if already exited
+              }
+            }, 1_000);
+            const hardTimer = setTimeout(done, 1_500);
+            proc.once("close", done);
+          })
+        : Promise.resolve();
+
     this.handleExit(null, "SIGTERM");
     try {
       proc.stdin.end();
@@ -324,5 +351,6 @@ export class CodexJsonRpcClient {
     } catch {
       // Ignore already exited
     }
+    await exitPromise;
   }
 }

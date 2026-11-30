@@ -14,10 +14,19 @@ fs.mkdirSync(binDir, { recursive: true });
 fs.mkdirSync(uiDir, { recursive: true });
 
 console.error("1/3 Building single-file MCP App UI with Vite...");
-execFileSync("pnpm", ["exec", "vite", "build"], {
-  cwd: rootDir,
-  stdio: "inherit",
-});
+const viteBin = path.join(rootDir, "node_modules", "vite", "bin", "vite.js");
+if (fs.existsSync(viteBin)) {
+  execFileSync(process.execPath, [viteBin, "build"], {
+    cwd: rootDir,
+    stdio: "inherit",
+  });
+} else {
+  execFileSync("pnpm", ["exec", "vite", "build"], {
+    cwd: rootDir,
+    stdio: "inherit",
+    shell: process.platform === "win32",
+  });
+}
 
 console.error("2/3 Bundling server.mjs and delegate-wait.mjs with esbuild...");
 const esbuildBanner = {

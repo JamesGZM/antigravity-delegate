@@ -1,0 +1,11 @@
+Third-Party Notices and Acknowledgements
+
+This project draws architectural and protocol design inspiration from:
+
+1. T3 Code (https://github.com/pingdotgg/t3code)
+   Copyright (c) 2026 T3 Tools Inc.
+   Licensed under the MIT License.
+   Specifically: the `delegate_task` orchestration contract (`orchestrator_capabilities`,
+   monotonic `runtimeMode` / `interactionMode` ceiling enforcement, `async` / `wait <= 45s`
+   execution semantics, role-based task framing, lineage/subagent presentation, and
+   Codex `app-server` runtime mode mapping).

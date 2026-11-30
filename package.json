@@ -1,0 +1,42 @@
+{
+  "name": "antigravity-delegate",
+  "version": "0.1.0",
+  "description": "T3 Code-inspired multi-agent task delegation MCP App plugin for Antigravity, starting with CodexAdapter.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JamesGZM/antigravity-delegate.git"
+  },
+  "homepage": "https://github.com/JamesGZM/antigravity-delegate#readme",
+  "bugs": {
+    "url": "https://github.com/JamesGZM/antigravity-delegate/issues"
+  },
+  "scripts": {
+    "gen:codex-types": "node scripts/gen-codex-types.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build:ui": "vite build",
+    "build": "node scripts/build-plugin.mjs",
+    "install:local": "node scripts/install-local.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.0.1",
+    "@modelcontextprotocol/sdk": "^1.27.1",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.5.0",
+    "esbuild": "^0.25.5",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vite-plugin-singlefile": "^2.0.3",
+    "vitest": "^3.1.4"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "antigravity-delegate",
+  "displayName": "Antigravity Delegate",
+  "description": "T3 Code-inspired multi-agent delegation for Antigravity with Codex quality-gate reviews, dynamic model/effort/speed defaults, bounded task diffs, live mid-turn steering, worktree isolation, and interactive approvals.",
+  "version": "0.1.0",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Delegate an independent Codex quality-gate review of my uncommitted git diff in read-only plan mode",
+    "Enable collaborative Codex mode for this conversation so you act as Brain and dispatch Codex when helpful",
+    "Open the Delegate panel to configure default Codex model/effort and inspect task diffs or approvals"
+  ]
+}

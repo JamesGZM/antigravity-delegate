@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "core": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/bin/server.mjs", "--data-dir=${PLUGIN_DATA}"],
+      "env": {
+        "ANTIGRAVITY_DELEGATE_WAIT_BIN": "${PLUGIN_ROOT}/bin/delegate-wait.mjs"
+      }
+    }
+  }
+}

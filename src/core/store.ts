@@ -46,6 +46,36 @@ function isPidAlive(pid: number): boolean {
   }
 }
 
+const WIN_RENAME_RETRY_WAIT =
+  typeof SharedArrayBuffer !== "undefined" ? new Int32Array(new SharedArrayBuffer(4)) : null;
+
+export function renameFileAtomic(tmpPath: string, targetPath: string): void {
+  const maxAttempts = process.platform === "win32" ? 5 : 1;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      fs.renameSync(tmpPath, targetPath);
+      return;
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      const retryable =
+        process.platform === "win32" &&
+        attempt < maxAttempts &&
+        (code === "EPERM" || code === "EBUSY");
+      if (!retryable) {
+        try {
+          fs.unlinkSync(tmpPath);
+        } catch {
+          // Ignore cleanup failure
+        }
+        throw err;
+      }
+      if (WIN_RENAME_RETRY_WAIT) {
+        Atomics.wait(WIN_RENAME_RETRY_WAIT, 0, 0, 10 * attempt);
+      }
+    }
+  }
+}
+
 export class TaskStore {
   readonly dataDir: string;
   private readonly tasksDir: string;
@@ -144,7 +174,7 @@ export class TaskStore {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const tmp = `${filePath}.tmp.${process.pid}.${Date.now()}.${++this.writeSeq}`;
     fs.writeFileSync(tmp, content, { mode: 0o600 });
-    fs.renameSync(tmp, filePath);
+    renameFileAtomic(tmp, filePath);
   }
 
   private writeJsonAtomic(filePath: string, payload: unknown): void {

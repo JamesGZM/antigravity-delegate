@@ -902,9 +902,17 @@ function isEntrypoint(): boolean {
   const argv1 = process.argv[1];
   if (!argv1) return false;
   try {
-    return path.resolve(fileURLToPath(import.meta.url)) === fs.realpathSync(argv1);
+    const selfPath = fs.realpathSync(fileURLToPath(import.meta.url));
+    const entryPath = fs.realpathSync(argv1);
+    return process.platform === "win32"
+      ? selfPath.toLowerCase() === entryPath.toLowerCase()
+      : selfPath === entryPath;
   } catch {
-    return import.meta.url === `file://${argv1}`;
+    const selfPath = path.resolve(fileURLToPath(import.meta.url));
+    const entryPath = path.resolve(argv1);
+    return process.platform === "win32"
+      ? selfPath.toLowerCase() === entryPath.toLowerCase()
+      : selfPath === entryPath;
   }
 }
 

@@ -38,7 +38,7 @@ export async function getGitTopLevel(cwd: string): Promise<string | null> {
   const res = await runGit(cwd, ["rev-parse", "--show-toplevel"]);
   if (res.exitCode !== 0) return null;
   const top = res.stdout.trim();
-  return top || null;
+  return top ? path.resolve(top) : null;
 }
 
 export async function createDetachedWorktree(

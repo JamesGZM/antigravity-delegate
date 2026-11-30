@@ -1,4 +1,6 @@
 import { execFile } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 import { promisify } from "node:util";
 import type { InteractionMode, RuntimeMode } from "../../core/types.js";
 
@@ -138,6 +140,108 @@ export interface CodexCliInfo {
   errorMessage?: string;
 }
 
+export interface ResolvedSpawnCommand {
+  command: string;
+  args: string[];
+  shell: boolean;
+}
+
+const WIN_BATCH_EXT_RE = /\.(?:cmd|bat)$/i;
+const WIN_EXECUTABLE_EXTENSIONS = [".exe", ".cmd", ".bat", ".com"] as const;
+
+function isExistingFile(filePath: string): boolean {
+  try {
+    return fs.statSync(filePath).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Extracts the target JS entrypoint from a standard npm-generated `.cmd` shim
+ * so it can be spawned directly with Node (`shell: false`), avoiding `cmd.exe`
+ * wrapper processes and Node 22+ `EINVAL` spawn errors on Windows.
+ */
+export function parseNpmCmdShim(cmdFilePath: string): string | null {
+  try {
+    const content = fs.readFileSync(cmdFilePath, "utf8");
+    const match = content.match(/["']%(?:~?dp0)%[\\/]([^"'\r\n]+\.(?:[cm]?js))["']/i);
+    if (!match?.[1]) return null;
+    const relTarget = match[1].replace(/[\\/]+/g, path.sep);
+    const scriptPath = path.resolve(path.dirname(cmdFilePath), relTarget);
+    return isExistingFile(scriptPath) ? scriptPath : null;
+  } catch {
+    return null;
+  }
+}
+
+function resolveMatchedWindowsFile(filePath: string, args: string[]): ResolvedSpawnCommand {
+  if (WIN_BATCH_EXT_RE.test(filePath)) {
+    const jsEntrypoint = parseNpmCmdShim(filePath);
+    if (jsEntrypoint) {
+      return {
+        command: process.execPath,
+        args: [jsEntrypoint, ...args],
+        shell: false,
+      };
+    }
+    return { command: filePath, args, shell: true };
+  }
+  return { command: filePath, args, shell: false };
+}
+
+/**
+ * Resolves an executable command across platforms. On Windows, bare npm CLI names
+ * (such as `codex`) resolve to `.cmd` shims that fail under `execFile`/`spawn`
+ * without a shell; npm JS shims are unwrapped to `process.execPath` directly.
+ */
+export function resolveExecutableForSpawn(
+  binary: string,
+  args: string[],
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): ResolvedSpawnCommand {
+  if (platform !== "win32") {
+    return { command: binary, args, shell: false };
+  }
+
+  const hasSeparator = binary.includes("/") || binary.includes("\\");
+  const hasKnownExt = /\.(?:exe|cmd|bat|com)$/i.test(binary);
+
+  if (hasSeparator) {
+    if (isExistingFile(binary)) {
+      return resolveMatchedWindowsFile(binary, args);
+    }
+    if (!hasKnownExt) {
+      for (const ext of WIN_EXECUTABLE_EXTENSIONS) {
+        const candidate = `${binary}${ext}`;
+        if (isExistingFile(candidate)) {
+          return resolveMatchedWindowsFile(candidate, args);
+        }
+      }
+    }
+    return { command: binary, args, shell: false };
+  }
+
+  const rawPath = env.PATH ?? env.Path ?? "";
+  const pathDirs = rawPath
+    .split(";")
+    .map((entry) => entry.trim().replace(/^"(.*)"$/, "$1"))
+    .filter(Boolean);
+  const candidateExts = hasKnownExt ? [""] : WIN_EXECUTABLE_EXTENSIONS;
+
+  for (const dir of pathDirs) {
+    for (const ext of candidateExts) {
+      const candidate = path.join(dir, `${binary}${ext}`);
+      if (isExistingFile(candidate)) {
+        return resolveMatchedWindowsFile(candidate, args);
+      }
+    }
+  }
+
+  return { command: binary, args, shell: false };
+}
+
 /**
  * Checks whether the official `codex` CLI binary is installed in PATH using `codex --version`.
  * Authentication state is queried separately via app-server's official `account/read` RPC
@@ -145,9 +249,11 @@ export interface CodexCliInfo {
  */
 export async function checkCodexCli(binary = "codex"): Promise<CodexCliInfo> {
   try {
-    const { stdout } = await execFileAsync(binary, ["--version"], {
+    const resolved = resolveExecutableForSpawn(binary, ["--version"]);
+    const { stdout } = await execFileAsync(resolved.command, resolved.args, {
       timeout: 3_000,
       maxBuffer: 64 * 1024,
+      shell: resolved.shell,
     });
     const match = stdout.trim().match(/(\d+\.\d+\.\d+(?:[-+.\w]*)?)/);
     return {

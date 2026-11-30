@@ -9,5 +9,6 @@ fs.mkdirSync(outDir, { recursive: true });
 console.error(`Generating Codex app-server TypeScript definitions into ${outDir}...`);
 execFileSync("codex", ["app-server", "generate-ts", "--out", outDir], {
   stdio: "inherit",
+  shell: process.platform === "win32",
 });
 console.error("Done.");

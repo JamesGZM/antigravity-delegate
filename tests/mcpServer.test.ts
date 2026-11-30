@@ -15,7 +15,7 @@ describe("MCP Server registration & UI metadata", () => {
 
   afterEach(() => {
     for (const dir of tmpDirs.splice(0)) {
-      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -1290,7 +1290,10 @@ describe("MCP Server registration & UI metadata", () => {
     expect(store.get(t1.taskId)?.providerTurnId).toBe("turn_1");
 
     const followupPromise = orchestrator.followupTask(t1.taskId, "Turn 2 hanging");
-    await new Promise((r) => setTimeout(r, 25));
+    const deadline = Date.now() + 2_000;
+    while (store.get(t1.taskId)?.status !== "starting" && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 15));
+    }
 
     // While Turn 2 is still starting, providerTurnId must have been reset to null
     expect(store.get(t1.taskId)?.providerTurnId).toBeNull();

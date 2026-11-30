@@ -15,7 +15,11 @@ import {
 } from "../src/core/worktree.js";
 
 function git(cwd: string, args: string[]) {
-  return execFileSync("git", args, { cwd, encoding: "utf8" });
+  const out = execFileSync("git", args, { cwd, encoding: "utf8" });
+  if (args[0] === "init") {
+    execFileSync("git", ["config", "core.autocrlf", "false"], { cwd, encoding: "utf8" });
+  }
+  return out;
 }
 
 describe("Git worktree isolation and diff/apply", () => {
